@@ -1,341 +1,263 @@
-"""Simple Streamlit dashboard for monitoring trading agents"""
+"""Run with python -m streamlit run src/dashboard/app.py from the repository root."""
 
-import streamlit as st
-import pandas as pd
-import plotly.graph_objects as go
-import json
+import os
+import sys
+from html import escape
 from pathlib import Path
-import time
+
+import pandas as pd
+import streamlit as st
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.dashboard.charts import MARK, cards, comparison, model_title, ranked, utc
+from src.dashboard.data import demo_snapshot, number, read_snapshot, set_pause
+from src.dashboard.i18n import translator
+
+ROOT = "https://github.com/stark4x/Alpha_Arena_Trading_System"
 
 
-def load_metrics(log_dir: str = "./logs") -> dict:
-    """Load metrics from JSON file"""
-    metrics_file = Path(log_dir) / "metrics.json"
-    if metrics_file.exists():
-        with open(metrics_file, "r") as f:
-            return json.load(f)
-    return {}
+def choose(label, options, labels, key, default):
+    return st.segmented_control(
+        label,
+        options,
+        key=key,
+        default=default,
+        required=True,
+        format_func=labels,
+        label_visibility="collapsed",
+    )
 
 
-def load_equity_history(log_dir: str = "./logs") -> dict:
-    """Load equity history from JSON file"""
-    equity_file = Path(log_dir) / "equity_history.json"
-    if equity_file.exists():
-        with open(equity_file, "r") as f:
-            return json.load(f)
-    return {}
+def header(root):
+    language = st.session_state.get("arena_lang") or st.query_params.get("lang", "zh")
+    language = language if language in ("zh", "en") else "zh"
+    t = translator(language)
+    mode = st.query_params.get("mode")
+    if mode not in ("demo", "local"):
+        mode = "local" if (root / "metrics.json").is_file() else "demo"
+    with st.container(key="arena_top"):
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.html(MARK, width="stretch")
+            with st.container(width="content"):
+                mode = choose(t("source"), ["demo", "local"], t, "arena_mode", mode)
+            with st.container(width="content"):
+                language = choose(
+                    t("language"),
+                    ["zh", "en"],
+                    {"zh": "中文", "en": "English"}.__getitem__,
+                    "arena_lang",
+                    language,
+                )
+            with st.popover(t("settings"), icon=":material/tune:"):
+                refresh = st.toggle(t("auto"), value=True, key="auto_refresh")
+                seconds = st.slider(t("interval"), 5, 60, 10, key="interval", disabled=not refresh)
+                st.caption(t("dir"))
+    if st.query_params.get("lang") != language or st.query_params.get("mode") != mode:
+        st.query_params.update(lang=language, mode=mode)
+    return language, mode == "demo", seconds if refresh and mode == "local" else None
 
 
-def load_trades(log_dir: str = "./logs") -> list:
-    """Load trade history from log file"""
-    trades_file = Path(log_dir) / "trades.log"
-    trades = []
-
-    if trades_file.exists():
-        with open(trades_file, "r") as f:
-            for line in f:
-                try:
-                    # Parse log line
-                    if "[" in line and "]" in line:
-                        agent_part = line.split("[")[1].split("]")[0]
-                        json_part = line.split("] ")[1]
-                        trade_data = json.loads(json_part)
-                        trade_data["agent"] = agent_part
-                        trades.append(trade_data)
-                except Exception:
-                    continue
-
-    return trades
+def heading(view, t, demo):
+    networks = {info.get("network") for info in view.status.values() if info.get("network")}
+    network = next(iter(networks)) if len(networks) == 1 else "unknown"
+    if network not in ("mainnet", "testnet"):
+        network = "unknown"
+    kind = "demo" if demo else network
+    note = t("demo_note") if demo else f"{t('live_note')} · {t(network)}"
+    last = max((series[-1][0] for series in view.history.values() if series), default=0)
+    stamp = f"{t('asof')}  {utc(last):%Y-%m-%d %H:%M} UTC" if last else ""
+    st.html(f"""<div class="arena-heading"><h1>{t("title")}</h1>
+      <div class="arena-heading-meta">
+        <span class="arena-mode {kind}"><i class="arena-dot"></i>{note}</span>
+        <span>{stamp}</span>
+      </div></div>""")
 
 
-def load_agents_status(log_dir: str = "./logs") -> dict:
-    status_file = Path(log_dir) / "agents.json"
-    if status_file.exists():
-        try:
-            with open(status_file, "r") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
+def masked(value):
+    if not isinstance(value, str) or len(value) < 12:
+        return "—"
+    return value[:6] + "…" + value[-4:]
 
 
-def load_control(log_dir: str = "./logs") -> dict:
-    ctrl_file = Path(log_dir) / "control.json"
-    if ctrl_file.exists():
-        try:
-            with open(ctrl_file, "r") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
+def timestamp(value):
+    seconds = number(value)
+    return utc(seconds).strftime("%Y-%m-%d %H:%M") if 0 < seconds < 253402300800 else "—"
 
 
-def save_control(data: dict, log_dir: str = "./logs") -> None:
-    ctrl_file = Path(log_dir) / "control.json"
-    with open(ctrl_file, "w") as f:
-        json.dump(data, f, indent=2)
+def standings(view, t):
+    rows = []
+    for key in ranked(view):
+        data, status = view.metrics[key], view.status.get(key, {})
+        current = number(data.get("current_equity"))
+        state = (
+            "paused"
+            if status.get("paused")
+            else ("active" if status.get("enabled") else "disabled")
+        )
+        last_ts = max((number(r.get("ts")) for r in view.trades if r["agent"] == key), default=0)
+        rows.append(
+            {
+                t("model"): model_title(view, key),
+                t("ret"): number(data.get("total_return_pct")),
+                t("equity"): current,
+                t("pnl"): current - number(data.get("start_equity")),
+                t("dd"): number(data.get("max_drawdown_pct")),
+                t("count"): int(number(data.get("total_trades"))),
+                t("win"): number(data.get("win_rate_pct")) if data.get("total_trades") else None,
+                t("fees"): number(data.get("total_fees")),
+                t("status"): t(state) if status else "—",
+                t("last_trade") + " · UTC": timestamp(last_ts),
+                t("agent"): key,
+            }
+        )
+    if not rows:
+        st.info(t("empty"))
+        return
+    formats = {t(k): st.column_config.NumberColumn(format="%.2f%%") for k in ("ret", "dd", "win")}
+    formats.update(
+        {t(k): st.column_config.NumberColumn(format="$%.2f") for k in ("equity", "pnl", "fees")}
+    )
+    st.dataframe(pd.DataFrame(rows), column_config=formats, hide_index=True, width="stretch")
+    st.caption(t("no_trades_note"))
 
 
-def load_positions(log_dir: str = "./logs") -> list:
-    """Load position updates from log file"""
-    positions_file = Path(log_dir) / "positions.log"
-    positions = []
+def activity(view, events, t, positions=False):
+    if not events:
+        st.info(t("no_positions" if positions else "no_trades"))
+        return
+    rows = []
+    for event in events[:30]:
+        key = event["agent"]
+        row = {t("agent"): key}
+        if event.get("ts"):
+            row[t("time") + " · UTC"] = timestamp(event["ts"])
+        else:
+            row[t("raw_time")] = event.get("time", "—")
+        for field in (
+            "symbol",
+            "action",
+            "side",
+            "size",
+            "entry",
+            "leverage",
+            "notional",
+            "tp",
+            "sl",
+        ):
+            if field in event:
+                value = event[field]
+                row[t(field)] = t(str(value)) if field in ("action", "side") else value
+        rows.append(row)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
-    if positions_file.exists():
-        with open(positions_file, "r") as f:
-            for line in f:
-                try:
-                    if "[" in line and "]" in line:
-                        agent_part = line.split("[")[1].split("]")[0]
-                        rest = line.split("] ")[1]
-                        positions.append({"agent": agent_part, "info": rest.strip()})
-                except Exception:
-                    continue
 
-    return positions
+def controls(view, t, demo, root):
+    if demo:
+        st.info(t("readonly"))
+    else:
+        st.warning(t("control_note"))
+    if not view.status:
+        st.info(t("no_status"))
+    for name, info in view.status.items():
+        with st.container(border=True):
+            details, button = st.columns([4, 1], vertical_alignment="center")
+            requested = name in view.pending
+            locked = info.get("pause_locked", False)
+            with details:
+                st.text(f"{name}   ·   {t('configured')}  {info.get('model') or '—'}")
+                st.text(f"{t('last_model')}   {info.get('last_model') or '—'}")
+                if not demo:
+                    st.caption(
+                        f"{t('wallet')} {masked(info.get('wallet_address'))}   ·   "
+                        f"{t('account')} {masked(info.get('account_address'))}"
+                    )
+                if locked:
+                    st.caption(t("locked"))
+                elif requested != bool(info.get("paused")):
+                    st.caption(t("pending"))
+            with button:
+                action = "resume" if requested else "pause"
+                disabled = (
+                    demo
+                    or locked
+                    or not info.get("enabled", True)
+                    or "control.json" in view.warnings
+                )
+                if st.button(
+                    t(action), key=f"control_{action}_{name}", disabled=disabled, width="stretch"
+                ):
+                    try:
+                        if not demo and not disabled:
+                            set_pause(root, name, not requested)
+                            st.toast(t("sent"))
+                            st.rerun()
+                    except (OSError, ValueError):
+                        st.error(t("control_error"))
+
+
+def guide(t, language):
+    st.subheader(t("guide_title"))
+    st.write(t("guide_body"))
+    st.write(t("guide_models"))
+    st.info(t("guide_start"))
+    st.code("python -m pytest -q", language="bash")
+    st.caption(t("guide_privacy"))
+    readme = "README.en.md" if language == "en" else "README.md"
+    st.link_button(t("docs"), f"{ROOT}/blob/main/{readme}")
+
+
+def dashboard(language, demo, root):
+    t = translator(language)
+    view = demo_snapshot() if demo else read_snapshot(root)
+    heading(view, t, demo)
+    if view.warnings:
+        st.warning(t("failed") + " · " + ", ".join(view.warnings))
+    if view.metrics:
+        st.html(cards(view, t))
+        with st.container(key="arena_plot"):
+            with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                st.html(
+                    f'<div class="arena-plot-title">{t("chart")}<span class="unit">UTC</span></div>'
+                )
+                with st.container(width="content"):
+                    metric = choose(t("metric"), ["ret", "equity"], t, "metric", "ret")
+                with st.container(width="content"):
+                    window = choose(t("window"), ["day", "week", "all"], t, "window", "week")
+            figure = comparison(view, t, metric, window)
+            if figure.data:
+                st.plotly_chart(
+                    figure,
+                    theme=None,
+                    width="stretch",
+                    alt=t("chart"),
+                    key="performance",
+                    config={"displayModeBar": False, "scrollZoom": False, "responsive": True},
+                )
+                st.html('<div class="arena-note">' + escape(t("legend")) + "</div>")
+            else:
+                st.info(t("no_curve"))
+    labels = ["ranking", "trades", "positions", "controls", "help"]
+    tabs = st.tabs([t(k) for k in labels])
+    with tabs[0]:
+        standings(view, t)
+    with tabs[1]:
+        activity(view, view.trades, t)
+    with tabs[2]:
+        activity(view, view.positions, t, True)
+    with tabs[3]:
+        controls(view, t, demo, root)
+    with tabs[4]:
+        guide(t, language)
 
 
 def main():
-    """Main dashboard application"""
-    st.set_page_config(
-        page_title="Alpha Arena Clone Dashboard",
-        page_icon="📊",
-        layout="wide",
-    )
-
-    st.title("📊 Alpha Arena Clone - Trading Dashboard")
-
-    # Sidebar
-    st.sidebar.header("Settings")
-    log_dir = st.sidebar.text_input("Log Directory", value="./logs")
-    auto_refresh = st.sidebar.checkbox("Auto Refresh", value=True)
-    refresh_interval = st.sidebar.slider("Refresh Interval (s)", 5, 60, 10)
-
-    # Load data
-    metrics = load_metrics(log_dir)
-    equity_history = load_equity_history(log_dir)
-    trades = load_trades(log_dir)
-    agents_status = load_agents_status(log_dir)
-    control = load_control(log_dir)
-    paused_agents = set(control.get("paused_agents", []))
-    positions = load_positions(log_dir)
-
-    if not metrics:
-        st.warning("No metrics data found. Make sure the system is running.")
-        return
-
-    # Overview metrics
-    st.header("📈 Performance Overview")
-
-    cols = st.columns(len(metrics))
-    for idx, (agent_name, agent_metrics) in enumerate(metrics.items()):
-        with cols[idx]:
-            st.subheader(agent_name)
-
-            equity = agent_metrics.get("current_equity", 0)
-
-            st.metric(
-                "Current Equity",
-                f"${equity:,.2f}",
-                f"{agent_metrics.get('total_return_pct', 0):.2f}%",
-            )
-
-            # Stats
-            st.metric("Max Drawdown", f"{agent_metrics.get('max_drawdown_pct', 0):.2f}%")
-            st.metric("Total Trades", agent_metrics.get("total_trades", 0))
-            st.metric("Win Rate", f"{agent_metrics.get('win_rate_pct', 0):.1f}%")
-            st.metric("Total Fees", f"${agent_metrics.get('total_fees', 0):.2f}")
-
-    # Equity curves
-    st.header("💰 Equity Curves")
-
-    if equity_history:
-        fig = go.Figure()
-
-        for agent_name, history in equity_history.items():
-            if not history:
-                continue
-
-            # Extract timestamps and equity values
-            timestamps = [pd.to_datetime(point["timestamp"], unit="s") for point in history]
-            equities = [point["equity"] for point in history]
-
-            fig.add_trace(
-                go.Scatter(
-                    x=timestamps,
-                    y=equities,
-                    mode="lines+markers",
-                    name=agent_name,
-                    hovertemplate="<b>%{fullData.name}</b><br>"
-                    + "Time: %{x}<br>"
-                    + "Equity: $%{y:,.2f}<br>"
-                    + "<extra></extra>",
-                )
-            )
-
-        fig.update_layout(
-            xaxis_title="Time",
-            yaxis_title="Equity ($)",
-            hovermode="x unified",
-            height=400,
-            showlegend=True,
-        )
-
-        st.plotly_chart(fig, use_container_width=True)
-    else:
-        st.info("No equity history data yet. System needs to run for a while to generate curves.")
-
-    # Trade history
-    st.header("📋 Recent Trades")
-
-    if trades:
-        df_trades = pd.DataFrame(trades[-20:])  # Last 20 trades
-
-        # Format columns
-        if "price" in df_trades.columns:
-            df_trades["price"] = df_trades["price"].apply(lambda x: f"${x:,.2f}")
-        if "notional" in df_trades.columns:
-            df_trades["notional"] = df_trades["notional"].apply(lambda x: f"${x:,.2f}")
-        if "tp" in df_trades.columns:
-            df_trades["tp"] = df_trades["tp"].apply(lambda x: f"${x:,.2f}")
-        if "sl" in df_trades.columns:
-            df_trades["sl"] = df_trades["sl"].apply(lambda x: f"${x:,.2f}")
-
-        st.dataframe(df_trades, use_container_width=True)
-    else:
-        st.info("No trades yet")
-
-    # Current positions
-    st.header("📊 Current Positions")
-
-    if positions:
-        # Show last few position updates
-        st.text_area(
-            "Recent Position Updates",
-            "\n".join([f"[{p['agent']}] {p['info']}" for p in positions[-10:]]),
-            height=200,
-        )
-    else:
-        st.info("No position updates")
-
-    # Agent controls
-    st.header("🛠️ Agent Controls")
-    if agents_status:
-        for agent_name, info in agents_status.items():
-            with st.container(border=True):
-                c1, c2, c3, c4, c5 = st.columns([2, 3, 3, 2, 3])
-                with c1:
-                    st.markdown(f"**{agent_name}**")
-                with c2:
-                    st.caption(f"Wallet: {info.get('wallet_address', '-')}")
-                with c3:
-                    st.caption(f"Account: {info.get('account_address', '-')}")
-                with c4:
-                    st.caption(f"Enabled: {info.get('enabled', True)}")
-                with c5:
-                    is_paused = info.get("paused", False)
-                    st.caption(f"Paused: {is_paused}")
-
-                colA, colB = st.columns(2)
-                with colA:
-                    if st.button(f"⏸️ 暂停 {agent_name}", key=f"pause_{agent_name}"):
-                        paused_agents.add(agent_name)
-                        save_control({"paused_agents": sorted(paused_agents)}, log_dir)
-                        st.success(f"已请求暂停 {agent_name}")
-                with colB:
-                    if st.button(f"▶️ 恢复 {agent_name}", key=f"resume_{agent_name}"):
-                        paused_agents.discard(agent_name)
-                        save_control({"paused_agents": sorted(paused_agents)}, log_dir)
-                        st.success(f"已请求恢复 {agent_name}")
-    else:
-        st.info("等待 agents 状态文件 (agents.json)。请确认调度器已启动。")
-
-    # Agents status table (sortable)
-    st.header("🧭 Agents Status Table")
-
-    rows = []
-
-    # Build quick lookups
-    last_trade_ts = {}
-    if trades:
-        for t in trades:
-            ag = t.get("agent")
-            ts = t.get("ts") or t.get("timestamp")
-            if ts is not None:
-                last_trade_ts[ag] = max(last_trade_ts.get(ag, 0), float(ts))
-
-    for agent_name, agent_metrics in metrics.items():
-        st_eq = agent_metrics.get("start_equity", 0.0)
-        cur_eq = agent_metrics.get("current_equity", 0.0)
-        pnl_abs = float(cur_eq) - float(st_eq)
-        total_ret = agent_metrics.get("total_return_pct", 0.0)
-        max_dd = agent_metrics.get("max_drawdown_pct", 0.0)
-        total_trades = agent_metrics.get("total_trades", 0)
-        win_rate = agent_metrics.get("win_rate_pct", 0.0)
-        fees = agent_metrics.get("total_fees", 0.0)
-
-        ainfo = agents_status.get(agent_name, {}) if agents_status else {}
-        wallet_addr = ainfo.get("wallet_address", "-")
-        account_addr = ainfo.get("account_address", "-")
-        enabled = ainfo.get("enabled", True)
-        paused = ainfo.get("paused", False)
-
-        ts_val = last_trade_ts.get(agent_name)
-        last_trade = pd.to_datetime(ts_val, unit="s") if ts_val else pd.NaT
-
-        rows.append(
-            {
-                "Agent": agent_name,
-                "Wallet": wallet_addr,
-                "Account": account_addr,
-                "Enabled": enabled,
-                "Paused": paused,
-                "Last Trade": last_trade,
-                "Equity": cur_eq,
-                "PnL": pnl_abs,
-                "Return %": total_ret,
-                "Max DD %": max_dd,
-                "Total Trades": total_trades,
-                "Win Rate %": win_rate,
-                "Fees": fees,
-            }
-        )
-
-    if rows:
-        df = pd.DataFrame(rows)
-
-        # Nice formatting for numeric columns
-        def fmt_pct(x):
-            try:
-                return f"{float(x):.2f}%"
-            except Exception:
-                return x
-
-        def fmt_usd(x):
-            try:
-                return f"${float(x):,.2f}"
-            except Exception:
-                return x
-
-        show = df.copy()
-        if not df["Last Trade"].isna().all():
-            show["Last Trade"] = df["Last Trade"].dt.strftime("%Y-%m-%d %H:%M:%S")
-        show["Equity"] = df["Equity"].map(fmt_usd)
-        if "PnL" in df.columns:
-            show["PnL"] = df["PnL"].map(fmt_usd)
-        show["Return %"] = df["Return %"].map(fmt_pct)
-        show["Max DD %"] = df["Max DD %"].map(fmt_pct)
-        show["Win Rate %"] = df["Win Rate %"].map(fmt_pct)
-        show["Fees"] = df["Fees"].map(fmt_usd)
-
-        st.dataframe(show, use_container_width=True)
-    else:
-        st.info("暂无代理状态数据。")
-
-    # Auto refresh
-    if auto_refresh:
-        time.sleep(refresh_interval)
-        st.rerun()
+    st.set_page_config(page_title="Alpha Arena", page_icon="📈", layout="wide")
+    st.html(Path(__file__).with_name("style.css"))
+    root = Path(os.environ.get("ARENA_LOG_DIR") or "./logs")
+    language, demo, refresh = header(root)
+    st.fragment(run_every=refresh)(dashboard)(language, demo, root)
 
 
 if __name__ == "__main__":
