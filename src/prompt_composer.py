@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Compose prompts for LLM agents."""
 
 from typing import Optional, Sequence

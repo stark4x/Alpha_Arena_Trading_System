@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Provider/model metadata shared by the scheduler and read-only dashboard."""
 
 from __future__ import annotations

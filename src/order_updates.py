@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Hyperliquid user/order updates WebSocket listener.
 
 Subscribes to user-specific streams (userFills, userNonFundingLedgerUpdates)

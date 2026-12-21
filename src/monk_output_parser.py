@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Parser for Monk Mode JSON trading output.
 
 This parser expects the model to return a single JSON object mapping

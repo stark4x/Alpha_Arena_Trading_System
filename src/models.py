@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Core data models for the trading system"""
 
 from dataclasses import dataclass, field

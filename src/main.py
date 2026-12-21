@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Main entry point for the Alpha Arena trading system."""
 
 import asyncio

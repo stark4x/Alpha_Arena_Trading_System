@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Risk control and validation for trading decisions."""
 
 from typing import Optional, Tuple
