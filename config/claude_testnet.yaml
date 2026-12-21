@@ -1,0 +1,37 @@
+# Single-agent testnet profile. No mainnet credentials are referenced.
+mode: testnet
+hl:
+  rpc_url: "https://api.hyperliquid-testnet.xyz/info"
+  wss_url: "wss://api.hyperliquid-testnet.xyz/ws"
+  exchange_url: "https://api.hyperliquid-testnet.xyz/exchange"
+  fee_rate: 0.0005
+
+scheduler:
+  tick_interval_sec: 180
+  model_timeout_sec: 60
+
+symbols: [BTC, ETH, SOL, XRP, DOGE, BNB]
+leverage:
+  min: 10
+  max: 20
+
+risk:
+  max_margin_utilization: 0.5
+  max_positions_per_agent: 6
+  no_pyramiding: true
+  cash_buffer_ratio: 0.3
+  kill_switch_drawdown: 0.8
+  kill_switch_scope: agent
+
+logging:
+  level: INFO
+  dir: ./logs/claude-testnet
+
+agents:
+  - name: claude
+    model: claude-fable-5-2
+    api_key_env: ANTHROPIC_API_KEY
+    wallet_env: HL_WALLET_ANTHROPIC_TESTNET
+    account_address_env: HL_ADDR_ANTHROPIC_TESTNET
+    start_equity: 10
+    enabled: true
