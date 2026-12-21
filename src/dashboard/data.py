@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Local, read-only snapshots plus a deterministic offline example."""
 
 from __future__ import annotations

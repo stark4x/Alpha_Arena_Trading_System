@@ -1,4 +1,6 @@
-/* The dashboard is self-contained: no web fonts or remote assets. */
+/* SPDX-FileCopyrightText: 2026 stark4x
+   SPDX-License-Identifier: MIT */
+/* The dashboard uses only local fonts and assets. */
 :root {
   --ink: #eff4fc;
   --sub: #9cabbd;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Run with python -m streamlit run src/dashboard/app.py from the repository root."""
 
 import os
@@ -11,6 +14,7 @@ import streamlit as st
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from src import __author__, __license__
 from src.dashboard.charts import MARK, cards, comparison, model_title, ranked, utc
 from src.dashboard.data import demo_snapshot, number, read_snapshot, set_pause
 from src.dashboard.i18n import translator
@@ -258,6 +262,11 @@ def main():
     root = Path(os.environ.get("ARENA_LOG_DIR") or "./logs")
     language, demo, refresh = header(root)
     st.fragment(run_every=refresh)(dashboard)(language, demo, root)
+    license_label = "许可证" if language == "zh" else "License"
+    st.caption(
+        f"Alpha Arena · © 2026 [@{__author__}](https://github.com/{__author__}) · "
+        f"[{__license__} {license_label}]({ROOT}/blob/main/LICENSE)"
+    )
 
 
 if __name__ == "__main__":

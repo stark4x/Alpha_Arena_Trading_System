@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Self-contained, responsive performance cards and Plotly comparison chart."""
 
 from __future__ import annotations
