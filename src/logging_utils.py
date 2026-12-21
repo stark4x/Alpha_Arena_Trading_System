@@ -160,6 +160,7 @@ class MetricsCollector:
             "start_equity": start_equity,
             "current_equity": start_equity,
             "peak_equity": start_equity,
+            "max_drawdown_pct": 0.0,
             "equity_history": [(time.time(), start_equity)],
             "trades": [],
             "total_fees": 0.0,
@@ -179,6 +180,9 @@ class MetricsCollector:
         # Update peak
         if equity > m["peak_equity"]:
             m["peak_equity"] = equity
+        if m["peak_equity"] > 0:
+            drawdown = (m["peak_equity"] - equity) / m["peak_equity"] * 100
+            m["max_drawdown_pct"] = max(m["max_drawdown_pct"], drawdown)
 
     def record_trade(
         self,
@@ -218,11 +222,6 @@ class MetricsCollector:
 
         # Calculate metrics
         total_return = (m["current_equity"] - m["start_equity"]) / m["start_equity"] * 100
-        max_dd = (
-            (m["peak_equity"] - m["current_equity"]) / m["peak_equity"] * 100
-            if m["peak_equity"] > 0
-            else 0
-        )
 
         total_trades = m["wins"] + m["losses"]
         win_rate = m["wins"] / total_trades * 100 if total_trades > 0 else 0
@@ -234,7 +233,8 @@ class MetricsCollector:
             "start_equity": m["start_equity"],
             "current_equity": m["current_equity"],
             "total_return_pct": total_return,
-            "max_drawdown_pct": max_dd,
+            "peak_equity": m["peak_equity"],
+            "max_drawdown_pct": m["max_drawdown_pct"],
             "total_trades": total_trades,
             "win_rate_pct": win_rate,
             "total_fees": m["total_fees"],

@@ -1,13 +1,13 @@
-"""Main entry point for Alpha Arena Clone trading system."""
+"""Main entry point for the Alpha Arena trading system."""
 
 import asyncio
 import os
-import sys
 import yaml
 import logging
 
 from dotenv import load_dotenv
 
+from src.catalog import configured_model, provider_for
 from src.models import AgentConfig
 from src.market_data import MarketData
 from src.model_manager import (
@@ -28,40 +28,30 @@ def load_config(config_path: str = "config/default.yaml") -> dict:
     """Load configuration from YAML file"""
     with open(config_path, "r") as f:
         config = yaml.safe_load(f)
+    for agent in config.get("agents", []):
+        agent["model"] = configured_model(agent["model"], agent["api_key_env"])
     return config
 
 
 def setup_model_manager(agents: list[AgentConfig]) -> ModelManager:
     """Set up model manager with all agent clients"""
     manager = ModelManager()
-
+    clients = {
+        "OPENAI": OpenAIClient,
+        "ANTHROPIC": AnthropicClient,
+        "DEEPSEEK": DeepSeekClient,
+        "GOOGLE": GeminiClient,
+    }
     for agent in agents:
+        if not agent.enabled:
+            continue
         # Get API key from environment
         api_key = os.getenv(agent.api_key_env)
         if not api_key:
             logger.warning(f"API key not found for {agent.name}: {agent.api_key_env}")
             continue
 
-        # Create appropriate client based on model type
-        model_lower = agent.model.lower()
-
-        if "gpt" in model_lower or "openai" in model_lower:
-            # Use the model id exactly as provided in config
-            client = OpenAIClient(api_key, agent.model)
-
-        elif "claude" in model_lower or "anthropic" in model_lower:
-            client = AnthropicClient(api_key, agent.model)
-
-        elif "deepseek" in model_lower:
-            client = DeepSeekClient(api_key, agent.model)
-
-        elif "gemini" in model_lower:
-            client = GeminiClient(api_key, agent.model)
-
-        else:
-            logger.warning(f"Unknown model type for {agent.name}: {agent.model}")
-            continue
-
+        client = clients[provider_for(agent.model)](api_key, agent.model)
         manager.register_client(agent.name, client)
         logger.info(f"Registered model client for {agent.name}: {agent.model}")
 
@@ -83,7 +73,7 @@ async def main() -> None:
     trading_logger = TradingLogger(log_dir=log_dir, level=log_level)
 
     trading_logger.log_info("=" * 60)
-    trading_logger.log_info("Alpha Arena Clone - Starting")
+    trading_logger.log_info("Alpha Arena - Starting")
     trading_logger.log_info(f"Mode: {config['mode']}")
     trading_logger.log_info("=" * 60)
 
@@ -188,4 +178,3 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nShutdown requested by user")
-        sys.exit(0)

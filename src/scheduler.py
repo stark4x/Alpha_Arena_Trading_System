@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from src.models import AgentConfig, Decision, Side
+from src.catalog import agent_key
 from src.market_data import MarketData
 from src.account_state import AccountState
 from src.prompt_composer import PromptComposer
@@ -30,7 +31,7 @@ class Scheduler:
     Runs a heartbeat loop that:
     1. Updates market data and account states
     2. Composes prompts for each agent
-    3. Queries LLM models in parallel
+    3. Queries each enabled model on the market snapshot
     4. Parses and validates decisions
     5. Executes approved trades
     6. Updates metrics and logs
@@ -107,6 +108,9 @@ class Scheduler:
 
         # Paused agents (runtime)
         self.paused_agents: set[str] = set()
+        self._env_paused: set[str] = set()
+        self._file_paused: set[str] = set()
+        self._manual_paused: set[str] = set()
 
         # Files for control/status
         log_dir = Path(self.config.get("logging", {}).get("dir", "./logs"))
@@ -124,26 +128,27 @@ class Scheduler:
         # Order updates listener (initialized in setup_agents)
         self.order_updates: Optional[OrderUpdates] = None
 
-    def _refresh_paused_from_env(self) -> None:
-        """Update paused agents set from env var PAUSED_AGENTS (comma-separated)."""
-        paused_env = os.getenv("PAUSED_AGENTS", "").strip()
-        if not paused_env:
-            self.paused_agents = set()
-            return
-        names = [n.strip() for n in paused_env.split(",") if n.strip()]
-        self.paused_agents = set(names)
-
-    def _refresh_paused_from_file(self) -> None:
-        """Update paused agents from control file logs/control.json if present."""
+    def _refresh_pauses(self) -> None:
+        """A dashboard resume may only remove a pause requested by the dashboard."""
+        names = {a.name for a in self.agents}
+        self._env_paused = {
+            agent_key(value.strip(), names)
+            for value in os.getenv("PAUSED_AGENTS", "").split(",") if value.strip()
+        }
         try:
-            if self.control_file.exists():
-                data = json.loads(self.control_file.read_text())
-                paused = data.get("paused_agents", [])
-                if isinstance(paused, list):
-                    self.paused_agents = set(str(x) for x in paused)
-        except Exception:
-            # ignore parse errors
-            pass
+            data = json.loads(self.control_file.read_text(encoding="utf-8"))
+            paused = data.get("paused_agents", []) if isinstance(data, dict) else None
+            if not isinstance(paused, list) or not all(isinstance(x, str) for x in paused):
+                raise ValueError("Invalid pause list")
+            self._file_paused = {agent_key(name, names) for name in paused}
+        except FileNotFoundError:
+            self._file_paused = set()
+        except (ValueError, OSError):
+            logger.warning("Unreadable control file. Pausing agents until repaired.")
+            self._file_paused = names
+        self.paused_agents = names if self._global_fused else (
+            self._file_paused | self._env_paused | self._manual_paused | self._fused_agents
+        )
 
     def _write_agents_status(self) -> None:
         """Write agents status (wallet/account/paused/enabled) to logs/agents.json."""
@@ -158,7 +163,14 @@ class Scheduler:
                     or os.getenv(getattr(a, "account_address_env", "") or "")
                     or wallet_addr
                 )
+                client = self.model_manager.clients.get(a.name)
                 payload[a.name] = {
+                    "model": a.model,
+                    "last_model": getattr(client, "last_model", None),
+                    "network": self.config.get("mode"),
+                    "pause_locked": self._global_fused or a.name in (
+                        self._fused_agents | self._env_paused | self._manual_paused
+                    ),
                     "wallet_address": wallet_addr,
                     "account_address": account_addr,
                     "enabled": getattr(a, "enabled", True),
@@ -169,10 +181,12 @@ class Scheduler:
             pass
 
     def pause_agent(self, name: str) -> None:
+        self._manual_paused.add(name)
         self.paused_agents.add(name)
 
     def resume_agent(self, name: str) -> None:
-        self.paused_agents.discard(name)
+        self._manual_paused.discard(name)
+        self._refresh_pauses()
 
     def setup_agents(self) -> None:
         """Set up account states and executors for all agents"""
@@ -244,6 +258,7 @@ class Scheduler:
             logger.warning(f"Failed to prepare OrderUpdates: {e}")
 
         # Write initial agents status
+        self._refresh_pauses()
         self._write_agents_status()
 
     async def run(self) -> None:
@@ -266,8 +281,7 @@ class Scheduler:
                 tick_count += 1
 
                 # Refresh paused agents from control file / env var（runtime control）
-                self._refresh_paused_from_file()
-                self._refresh_paused_from_env()
+                self._refresh_pauses()
 
                 self.trading_logger.log_info(f"=== Tick {tick_count} ===")
 
