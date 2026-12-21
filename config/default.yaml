@@ -1,0 +1,62 @@
+mode: mainnet
+
+hl:
+  rpc_url: "https://api.hyperliquid.xyz/info"
+  wss_url: "wss://api.hyperliquid.xyz/ws"
+  exchange_url: "https://api.hyperliquid.xyz/exchange"
+  fee_rate: 0.0005  # 估算用，可从接口拉取
+
+scheduler:
+  tick_interval_sec: 120
+
+symbols: [BTC, ETH, SOL, XRP, DOGE, BNB]
+
+leverage:
+  min: 10
+  max: 20
+
+risk:
+  max_margin_utilization: 0.5      # 单笔所需保证金不得超过权益的 50%
+  max_positions_per_agent: 6       # 同时最多 6 笔（与 6 标的一一对应）
+  no_pyramiding: true              # 禁止同标的加仓
+  cash_buffer_ratio: 0.3           # 建议保留 ≥30% 可用保证金
+  kill_switch_drawdown: 0.8        # 最大回撤 80% 触发熔断（可选）
+
+logging:
+  level: INFO
+  dir: ./logs
+
+agents:
+  - name: deepseek_v3_2
+    model: deepseek-chat
+    api_key_env: DEEPSEEK_API_KEY
+    wallet_env: HL_WALLET_DEEPSEEK_MAINNET
+    start_equity: 10
+    enabled: true
+    account_address_env: HL_ADDR_DEEPSEEK_MAINNET
+
+  - name: gpt5_latest
+    model: gpt-5-2025-08-07
+    api_key_env: OPENAI_API_KEY
+    wallet_env: HL_WALLET_OPENAI_MAINNET
+    start_equity: 10
+    enabled: true
+    account_address_env: HL_ADDR_OPENAI_MAINNET
+
+  - name: claude_sonnet_4_5
+    model: claude-sonnet-4-5-20250929
+    api_key_env: ANTHROPIC_API_KEY
+    wallet_env: HL_WALLET_ANTHROPIC_MAINNET
+    start_equity: 10
+    enabled: true
+    account_address_env: HL_ADDR_ANTHROPIC_MAINNET
+
+  - name: gemini_pro_2_5
+    model: gemini-2.5-pro
+    api_key_env: GOOGLE_API_KEY
+    wallet_env: HL_WALLET_GOOGLE_MAINNET
+    start_equity: 10
+    enabled: true
+    account_address_env: HL_ADDR_GOOGLE_MAINNET
+
+  

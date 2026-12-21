@@ -1,0 +1,62 @@
+mode: testnet
+
+hl:
+  rpc_url: "https://api.hyperliquid-testnet.xyz/info"
+  wss_url: "wss://api.hyperliquid-testnet.xyz/ws"
+  exchange_url: "https://api.hyperliquid-testnet.xyz/exchange"
+  fee_rate: 0.0005
+
+scheduler:
+  tick_interval_sec: 180  # 降低模型调用频率
+
+symbols: [BTC, ETH, SOL, XRP, DOGE, BNB]
+
+leverage:
+  min: 10
+  max: 20
+
+risk:
+  max_margin_utilization: 0.5
+  max_positions_per_agent: 6
+  no_pyramiding: true
+  cash_buffer_ratio: 0.3
+  kill_switch_drawdown: 0.8
+  # 'agent' to暂停单代理, 'global' 则暂停全部
+  kill_switch_scope: agent
+
+logging:
+  level: INFO
+  dir: ./logs
+
+agents:
+  - name: deepseek_v3_2
+    model: deepseek-chat
+    api_key_env: DEEPSEEK_API_KEY
+    wallet_env: HL_WALLET_DEEPSEEK_TESTNET
+    start_equity: 10
+    enabled: true
+    account_address_env: HL_ADDR_DEEPSEEK_TESTNET
+
+  - name: gpt5_latest
+    model: gpt-5-2025-08-07
+    api_key_env: OPENAI_API_KEY
+    wallet_env: HL_WALLET_OPENAI_TESTNET
+    start_equity: 10
+    enabled: false
+    account_address_env: HL_ADDR_OPENAI_TESTNET
+
+  - name: claude_sonnet_4_5
+    model: claude-sonnet-4-5-20250929
+    api_key_env: ANTHROPIC_API_KEY
+    wallet_env: HL_WALLET_ANTHROPIC_TESTNET
+    start_equity: 10
+    enabled: false
+    account_address_env: HL_ADDR_ANTHROPIC_TESTNET
+
+  - name: gemini_pro_2_5
+    model: gemini-2.5-pro
+    api_key_env: GOOGLE_API_KEY
+    wallet_env: HL_WALLET_GOOGLE_TESTNET
+    start_equity: 10
+    enabled: false
+    account_address_env: HL_ADDR_GOOGLE_TESTNET
