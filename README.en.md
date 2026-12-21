@@ -4,6 +4,8 @@
 
 # Alpha Arena Trading Lab
 
+Created and maintained independently by [**@stark4x**](https://github.com/stark4x) · [MIT License](LICENSE) · [Report an issue](https://github.com/stark4x/Alpha_Arena_Trading_System/issues)
+
 How do four models respond to the same market snapshot? Alpha Arena pairs Hyperliquid market data with each agent’s account state, then checks its proposed trades against the configured risk limits. Compare equity, drawdowns and trade records in a local dashboard.
 
 **[Quick start](#quick-start) · [Models and fallback](#models-and-fallback) · [Decision flow](#decision-flow) · [Testnet](#testnet) · [Chinese guide](USAGE_GUIDE.md)**
@@ -85,4 +87,12 @@ python -m ruff check src tests
 
 [Chinese guide](USAGE_GUIDE.md) · [Design notes in Chinese](Alpha_Arena_Trading_System_Design.md) · [Model adapters](src/model_manager) · [Dashboard](src/dashboard) · [Offline tests](tests)
 
-For research and engineering evaluation only. This project provides no investment advice. Leveraged trading can cause losses. MIT License.
+## Author and license
+
+I'm [@stark4x](https://github.com/stark4x), a trader who doesn’t code. I used AI to turn my trading ideas into Alpha Arena. I recently revisited this older project, updated the model integrations and added a bilingual dashboard you can try without a wallet.
+
+**Copyright © 2026 stark4x** · The [MIT License](LICENSE) permits use, modification, distribution and commercial use. Include the original copyright and permission notices in all copies or substantial portions of the software. See the license for the full terms and warranty disclaimer.
+
+**Community** · Thanks to [LINUX DO](https://linux.do/) for giving open-source developers a place to share projects and exchange ideas.
+
+For research and engineering evaluation only. This project provides no investment advice. Leveraged trading can cause losses.

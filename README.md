@@ -4,6 +4,8 @@
 
 # Alpha Arena 多模型交易实验室
 
+由 [**@stark4x**](https://github.com/stark4x) 独立开发与维护 · [MIT 许可证](LICENSE) · [提交问题](https://github.com/stark4x/Alpha_Arena_Trading_System/issues)
+
 同一轮行情里，四个模型会做出怎样的决定？Alpha Arena 把同一份 Hyperliquid 行情快照和各自的账户状态交给模型，再按配置检查交易指令。你可以在本地对照净值、回撤和交易记录，追踪每个代理的表现。
 
 **[快速体验](#快速体验) · [模型与降级](#模型与降级) · [决策流程](#决策流程) · [测试网](#测试网) · [使用指南](USAGE_GUIDE.md)**
@@ -85,4 +87,12 @@ python -m ruff check src tests
 
 [使用指南](USAGE_GUIDE.md) · [设计说明](Alpha_Arena_Trading_System_Design.md) · [模型适配器](src/model_manager) · [仪表盘源码](src/dashboard) · [离线测试](tests)
 
-本项目用于研究和工程验证，不构成投资建议。杠杆交易可能造成损失。MIT License.
+## 作者与授权
+
+我是 [@stark4x](https://github.com/stark4x)，一个不会写代码的交易员。我用 AI 把自己的交易想法做成了 Alpha Arena。这次把老项目重新整理开源，更新了模型适配，也加上了不需要钱包就能体验的双语仪表盘。
+
+**Copyright © 2026 stark4x** · 本项目采用 [MIT 许可证](LICENSE)。可以使用、修改、分发和商用。分发软件副本或实质部分时，请保留原版权声明和许可声明。完整条款与免责声明见许可证原文。
+
+**社区友链**　[LINUX DO](https://linux.do/) · 感谢社区提供交流和分享开源项目的空间。
+
+本项目用于研究和工程验证，不构成投资建议。杠杆交易可能造成损失。

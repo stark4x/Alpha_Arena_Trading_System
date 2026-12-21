@@ -3,6 +3,8 @@ name = "alpha-arena-trading-system"
 version = "0.2.0"
 description = "Alpha Arena style automated trading system with multiple LLM agents on Hyperliquid"
 authors = [{name = "stark4x"}]
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.11,<4"
 dependencies = [
@@ -20,6 +22,11 @@ dependencies = [
     "hyperliquid-python-sdk>=0.21,<0.22",
 ]
 
+[project.urls]
+Homepage = "https://github.com/stark4x/Alpha_Arena_Trading_System"
+Issues = "https://github.com/stark4x/Alpha_Arena_Trading_System/issues"
+Author = "https://github.com/stark4x"
+
 [tool.poetry]
 packages = [{include = "src"}]
 
@@ -30,7 +37,7 @@ pytest-mock = ">=3.12,<4"
 ruff = ">=0.14,<1"
 
 [build-system]
-requires = ["poetry-core>=2.0,<3"]
+requires = ["poetry-core>=2.2,<3"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.black]
