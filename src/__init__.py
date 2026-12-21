@@ -1,3 +1,3 @@
-"""Alpha Arena Clone - Automated Trading System with Multiple LLM Agents"""
+"""Alpha Arena trading system for Hyperliquid."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

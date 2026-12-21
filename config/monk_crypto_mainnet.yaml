@@ -142,32 +142,32 @@ system_prompt: |
   - The entire response must be exactly this JSON object, suitable for parsing by a strict JSON parser.
 
 agents:
-  - name: deepseek_v3_2
-    model: deepseek-chat
+  - name: deepseek
+    model: deepseek-flash
     api_key_env: DEEPSEEK_API_KEY
     wallet_env: HL_WALLET_DEEPSEEK_MAINNET
     start_equity: 10
     enabled: true
     account_address_env: HL_ADDR_DEEPSEEK_MAINNET
 
-  - name: gpt5_latest
-    model: gpt-5-2025-08-07
+  - name: openai
+    model: gpt-6.3-astra
     api_key_env: OPENAI_API_KEY
     wallet_env: HL_WALLET_OPENAI_MAINNET
     start_equity: 10
     enabled: true
     account_address_env: HL_ADDR_OPENAI_MAINNET
 
-  - name: claude_sonnet_4_5
-    model: claude-sonnet-4-5-20250929
+  - name: claude
+    model: claude-fable-5-2
     api_key_env: ANTHROPIC_API_KEY
     wallet_env: HL_WALLET_ANTHROPIC_MAINNET
     start_equity: 10
     enabled: true
     account_address_env: HL_ADDR_ANTHROPIC_MAINNET
 
-  - name: gemini_pro_2_5
-    model: gemini-2.5-pro
+  - name: gemini
+    model: gemini-4-carbon
     api_key_env: GOOGLE_API_KEY
     wallet_env: HL_WALLET_GOOGLE_MAINNET
     start_equity: 10

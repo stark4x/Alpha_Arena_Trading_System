@@ -1,1 +1,1 @@
-"""Tests for Alpha Arena Clone"""
+"""Tests for Alpha Arena."""

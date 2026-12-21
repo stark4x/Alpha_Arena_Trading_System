@@ -1,6 +1,4 @@
-#!/bin/bash
-# Run the Streamlit dashboard
-
-echo "Starting Alpha Arena Clone Dashboard..."
-streamlit run src/dashboard/app.py
-
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+exec python -m streamlit run src/dashboard/app.py "$@"
