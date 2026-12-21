@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """LLM Model Manager - handles multiple LLM providers"""
 
 from .base import ModelClient, ModelManager

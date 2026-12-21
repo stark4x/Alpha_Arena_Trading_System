@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """DeepSeek's OpenAI-compatible endpoint. Keep only the final answer."""
 
 import asyncio

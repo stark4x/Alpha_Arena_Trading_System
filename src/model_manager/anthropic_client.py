@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Claude Messages API with one bounded, explicit Fable → Opus fallback."""
 
 import asyncio

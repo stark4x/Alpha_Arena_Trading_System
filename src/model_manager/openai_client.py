@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Stateless OpenAI Responses API adapter."""
 
 import asyncio

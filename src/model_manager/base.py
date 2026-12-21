@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Asynchronous model adapters. Never log prompts, tokens or provider error bodies."""
 
 import asyncio

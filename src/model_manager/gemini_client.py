@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Native asynchronous Google Gen AI client with credentials scoped per agent."""
 
 import asyncio
