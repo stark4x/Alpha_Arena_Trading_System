@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Exercise the actual SDK serializers and decoders without a network or credentials."""
 
 import asyncio

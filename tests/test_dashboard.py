@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 stark4x
+# SPDX-License-Identifier: MIT
+
 """Offline dashboard checks. Only write under pytest's temporary directories."""
 
 import json
