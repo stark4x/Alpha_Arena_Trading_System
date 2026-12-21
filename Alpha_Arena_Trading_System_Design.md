@@ -1,11 +1,15 @@
-Alpha Arena 风格自动化交易系统——详细设计目标文档（供 Codex 直接实现）
+# Alpha Arena 系统设计与原始规格
 
-目标：复刻 Alpha Arena 的核心机制——同一提示词、同一交易所（Hyperliquid 测试网/主网）、相同初始资金与标的——让多个 LLM 代理在严格风控下并行交易。本文档为可实现级规格说明，供 Codex/代码生成器产出工程化代码。
+本文保留项目的设计目标和示例。v0.2 的实际启动方式、默认值与限制请以 [使用指南](USAGE_GUIDE.md)、[配置文件](config) 和源代码为准。未显式指定配置时，交易引擎使用**主网**。只想体验界面可打开 [仪表盘演示说明](README.md#快速体验)。
+
+![行情快照、模型决策、风控与执行的关系](docs/assets/flow-zh.png)
+
+当前调度器使用同一轮行情，按顺序处理各代理。Claude 默认调用 Fable 5.2，模型不可用时可在该轮尝试 Opus 5.5。模型选择见 [模型目录](src/catalog.py)。
 
 ⸻
 
 0. 术语与约定
-	•	Agent：单个 LLM 交易代理（如 GPT‑4、Claude、DeepSeek、Gemini）。
+	•	Agent：单个 LLM 交易代理（如 Claude、GPT、DeepSeek、Gemini）。
 	•	Tick：固定间隔的决策心跳（如 120s）。
 	•	TP/SL：Take‑Profit / Stop‑Loss（止盈/止损）。
 	•	Notional：名义头寸规模（以 USD 计）。
@@ -35,7 +39,7 @@ Alpha Arena 风格自动化交易系统——详细设计目标文档（供 Code
 	•	MarketData：HL WebSocket 实时行情 + REST 兜底。
 	•	AccountState：余额/保证金/持仓查询与本地状态对账。
 	•	PromptComposer：拼接“统一系统提示词 + 实时观察片段”。
-	•	LLM ModelManager：并行调用各家官方 API；超时/重试。
+	•	LLM ModelManager：适配各家 API，处理超时、重试与降级。
 	•	OutputParser：解析 SIDE|COIN|LEVERAGE|NOTIONAL|EXIT PLAN|UPL 行。
 	•	RiskController：硬校验（杠杆/仓位/TP/SL/防加仓/现金缓冲）。
 	•	Executor(HL)：下单 + 立即挂 TP/SL（OCO 或分单）；回报跟踪。
@@ -48,12 +52,13 @@ Alpha Arena 风格自动化交易系统——详细设计目标文档（供 Code
 3. 环境与配置
 
 3.1 运行模式
-	•	mode: testnet | mainnet（默认 testnet）。
+	•	mode: testnet | mainnet（当前 default.yaml 使用 mainnet）。
 	•	tick_interval_sec: 如 120。
 	•	agents: 多个 Agent 定义（名称、模型类型、API Key 引用、初始资金）。
 
-3.2 配置文件（YAML 示例，已与实现对齐）
+3.2 配置文件（四个代理同时启用的测试网示例）
 
+```yaml
 mode: testnet
 hl:
   rpc_url: "https://api.hyperliquid-testnet.xyz/info"
@@ -77,36 +82,37 @@ logging:
   level: INFO
   dir: ./logs
 agents:
-  - name: deepseek_v3_2
-    model: deepseek-chat
+  - name: deepseek
+    model: deepseek-flash
     api_key_env: DEEPSEEK_API_KEY
     wallet_env: HL_WALLET_DEEPSEEK_TESTNET   # 私钥/签名材料存环境（测试网）
     account_address_env: HL_ADDR_DEEPSEEK_TESTNET  # /info 与用户 WS 使用公共地址
     start_equity: 10
     enabled: true
-  - name: gpt5_latest
-    model: gpt-5-2025-08-07
+  - name: openai
+    model: gpt-6.3-astra
     api_key_env: OPENAI_API_KEY
     wallet_env: HL_WALLET_OPENAI_TESTNET
     account_address_env: HL_ADDR_OPENAI_TESTNET
     start_equity: 10
     enabled: true
-  - name: claude_sonnet_4_5
-    model: claude-sonnet-4-5-20250929
+  - name: claude
+    model: claude-fable-5-2
     api_key_env: ANTHROPIC_API_KEY
     wallet_env: HL_WALLET_ANTHROPIC_TESTNET
     account_address_env: HL_ADDR_ANTHROPIC_TESTNET
     start_equity: 10
     enabled: true
-  - name: gemini_pro_2_5
-    model: gemini-2.5-pro
+  - name: gemini
+    model: gemini-4-carbon
     api_key_env: GOOGLE_API_KEY
     wallet_env: HL_WALLET_GOOGLE_TESTNET
     account_address_env: HL_ADDR_GOOGLE_TESTNET
     start_equity: 10
     enabled: true
+```
 
-密钥：所有 API Key/私钥通过环境变量与系统密钥管理加载；不落盘。信息查询（/info 与用户流 WS）应使用账户公共地址（account_address），执行交易使用 API 钱包私钥签名；SDK 层可指定 account_address 实现分离。
+YAML 仅引用变量名。通过环境变量或本地 `.env` 加载凭据。查询账户信息时使用账户地址，签名则使用对应的钱包。勿提交真实配置与日志。
 
 ⸻
 

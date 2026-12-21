@@ -1,397 +1,88 @@
-# Alpha Arena Trading System
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-复刻 Alpha Arena 的核心机制——让多个 LLM 代理在 Hyperliquid 交易所上进行并行交易竞技。
+![Alpha Arena · Hyperliquid 多模型交易实验室](docs/assets/cover.png)
 
-> **运行前请注意**　`config/default.yaml` 默认连接 Hyperliquid 主网，配置有效凭据后可能发出真实订单。首次调试请使用测试网专用钱包，并显式指定 `CONFIG_PATH=config/testnet.yaml`。单元测试无需任何密钥。
+# Alpha Arena 多模型交易实验室
 
-只在本地 `.env` 填写凭据。请勿把私钥、API 密钥、账户地址或交易日志贴到 GitHub 的提交、Issue 或截图里。
+同一轮行情里，四个模型会做出怎样的决定？Alpha Arena 把同一份 Hyperliquid 行情快照和各自的账户状态交给模型，再按配置检查交易指令。你可以在本地对照净值、回撤和交易记录，追踪每个代理的表现。
 
-## 🎯 核心特性
+**[快速体验](#快速体验) · [模型与降级](#模型与降级) · [决策流程](#决策流程) · [测试网](#测试网) · [使用指南](USAGE_GUIDE.md)**
 
-- **多 LLM 代理竞技**: 支持 GPT-4、Claude、DeepSeek、Gemini 等多个模型同时交易
-- **统一提示词**: 所有代理使用相同的系统提示词和观察片段
-- **严格风控**: 杠杆限制、仓位管理、强制 TP/SL、防加仓等硬性规则
-- **Hyperliquid 集成**: 支持测试网和主网,实时行情和订单执行
-- **完整日志**: 提示词、模型输出、交易记录、持仓变化全程记录
-- **性能指标**: 净值曲线、收益率、最大回撤、胜率等实时统计
-- **实时 Dashboard**: 自动刷新的 Web 界面,显示真实净值曲线
-- **TP/SL 同步**: 自动查询和同步 Hyperliquid 订单价格
+![中文仪表盘的四个模型卡片、七天收益率对比与排名表，均为模拟数据](docs/assets/dashboard-zh.png)
 
-## 📰 最新更新 (v0.1.1)
+*截图取自内置演示。曲线、排名和订单均由程序模拟，不能用来评估模型优劣或预测收益。*
 
-- ✅ 完善 TP/SL 订单查询和同步
-- ✅ 实现完整的净值曲线跟踪
-- ✅ 添加单元测试，当前 70 例通过
-- ✅ 增强 Dashboard 实时性 (自动刷新)、可排序状态表、支持暂停/恢复代理
+## 快速体验
 
-## 📋 系统要求
-
-- Python 3.11+
-- Poetry (推荐) 或 pip
-- Hyperliquid 钱包私钥
-- LLM API 密钥 (OpenAI/Anthropic/DeepSeek/Google)
-
-## 🚀 快速开始
-
-### 1. 安装依赖
+用 Python 3.11 或更高版本，在 macOS 或 Linux 上运行以下命令。演示无需 API Key、钱包或交易所连接。
 
 ```bash
 git clone https://github.com/stark4x/Alpha_Arena_Trading_System.git
 cd Alpha_Arena_Trading_System
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run src/dashboard/app.py
 ```
 
-使用 Poetry (推荐):
-```bash
-poetry install
-```
+打开 [中文演示](http://127.0.0.1:8501/?lang=zh&mode=demo) 或 [English demo](http://127.0.0.1:8501/?lang=en&mode=demo)。右上角可随时切换语言。
 
-或使用 pip:
-```bash
-pip install -r requirements.txt
-```
+- **看趋势**　切换收益率或账户净值，选取 24 小时、7 天或全部历史。点击图例可单独隐藏某条曲线。
+- **查明细**　在排名、交易记录和持仓事件中交叉查看同一个代理。时间统一按 UTC 展示，原始日志时间另行标注。
+- **接入本地记录**　选择「本地日志」查看运行数据。「代理控制」显示配置模型和最近成功响应的模型。演示模式禁用控制操作。
 
-### 2. 配置环境变量
+## 模型与降级
 
-首次使用时复制空白模板。如果已有本地 `.env`，请保留原有配置。
-```bash
-cp -n .env.example .env
-```
+以下为 2026 年 12 月 21 日核对的 API 配置。点击模型名称可查看厂商说明。
 
-测试网示例默认启用 DeepSeek。在本地 `.env` 中填写 `DEEPSEEK_API_KEY`、`HL_WALLET_DEEPSEEK_TESTNET` 和 `HL_ADDR_DEEPSEEK_TESTNET`，然后运行
+| 代理 | 默认模型 | API 模型 ID | 本地覆盖变量 |
+| --- | --- | --- | --- |
+| `claude` | [Claude Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/overview) | `claude-fable-5-2` | `ANTHROPIC_MODEL` |
+| `openai` | [GPT-6.3 Astra](https://developers.openai.com/api/docs/guides/latest-model) | `gpt-6.3-astra` | `OPENAI_MODEL` |
+| `gemini` | [Gemini 4 Carbon](https://aistudio.google.com/docs/models/gemini-4-carbon) | `gemini-4-carbon` | `GOOGLE_MODEL` |
+| `deepseek` | [DeepSeek V4.1 Flash 1214](https://api-docs.deepseek.com/quick_start/pricing/) | `deepseek-flash` | `DEEPSEEK_MODEL` |
 
-```bash
-CONFIG_PATH=config/testnet.yaml python -m src.main
-```
+**Claude 默认先用 Fable 5.2。** 如果服务端明确提示模型无权限、找不到模型或服务暂时过载，系统在同一超时预算内尝试一次 [Opus 5.5](https://platform.claude.com/docs/en/models/opus-5-5/overview)。下一轮重新从 Fable 开始。鉴权失败、余额不足、限流、拒答和不完整输出均不会触发降级。
 
-以下是主网环境变量示例。使用测试网时请将主网字段留空。
-```bash
-# LLM API Keys
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-DEEPSEEK_API_KEY=
-GOOGLE_API_KEY=
+| 想要的行为 | 本地 `.env` 设置 |
+| --- | --- |
+| Fable 优先，必要时尝试 Opus | `ANTHROPIC_MODEL` 和 `ANTHROPIC_FALLBACK` 都留空 |
+| 只用 Opus | `ANTHROPIC_MODEL=claude-opus-5-5` |
+| 只用 Fable | `ANTHROPIC_MODEL` 留空，设置 `ANTHROPIC_FALLBACK=off` |
 
-# 为公平对比,每个代理使用独立主网钱包私钥(不带 0x 前缀)
-HL_WALLET_DEEPSEEK_MAINNET=
-HL_WALLET_OPENAI_MAINNET=
-HL_WALLET_ANTHROPIC_MAINNET=
-HL_WALLET_GOOGLE_MAINNET=
+> [!IMPORTANT]
+> 运行交易引擎时，模型提供商会收到行情、仓位和账户摘要。Anthropic 对 [Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/overview) 要求保留数据 30 天。启用前请确认账户权限、数据政策和 API 费用。不要把私钥或令牌写进提示词、配置文件或公开日志。
 
-# 每个代理对应的主网账户公共地址(0x...) —— /info 与 WS 用户流使用
-HL_ADDR_DEEPSEEK_MAINNET=
-HL_ADDR_OPENAI_MAINNET=
-HL_ADDR_ANTHROPIC_MAINNET=
-HL_ADDR_GOOGLE_MAINNET=
-```
+## 决策流程
 
-⚠️ **安全警告**: 
-- 永远不要将私钥提交到版本控制
-- 建议使用专门的测试钱包
-- 主网使用前务必充分测试
+![同一轮行情与独立账户输入模型，解析单行或 JSON 输出，检查风险后提交或跳过交易](docs/assets/flow-zh.png)
 
-### 3. 配置代理
+每轮由 [调度器](src/scheduler.py) 依次处理已启用的代理。传统模式读取单行指令，Monk 模式读取 JSON。开仓指令须通过 [风控检查](src/risk_controller.py) 才会交给 [执行器](src/executor_hl.py)。仪表盘独立运行，读取本地日志即可展示结果。
 
-编辑 `config/default.yaml`:
-```yaml
-mode: mainnet
+## 测试网
 
-agents:
-  - name: deepseek_v3_2
-    model: deepseek-chat
-    api_key_env: DEEPSEEK_API_KEY
-    wallet_env: HL_WALLET_DEEPSEEK_MAINNET
-    start_equity: 10
-    enabled: true
-    account_address_env: HL_ADDR_DEEPSEEK_MAINNET
-  - name: gpt5_latest
-    model: gpt-5-2025-08-07
-    api_key_env: OPENAI_API_KEY
-    wallet_env: HL_WALLET_OPENAI_MAINNET
-    start_equity: 10
-    enabled: true
-    account_address_env: HL_ADDR_OPENAI_MAINNET
-  - name: claude_sonnet_4_5
-    model: claude-sonnet-4-5-20250929
-    api_key_env: ANTHROPIC_API_KEY
-    wallet_env: HL_WALLET_ANTHROPIC_MAINNET
-    start_equity: 10
-    enabled: true
-    account_address_env: HL_ADDR_ANTHROPIC_MAINNET
-  - name: gemini_pro_2_5
-    model: gemini-2.5-pro
-    api_key_env: GOOGLE_API_KEY
-    wallet_env: HL_WALLET_GOOGLE_MAINNET
-    start_equity: 10
-    enabled: true
-    account_address_env: HL_ADDR_GOOGLE_MAINNET
-```
+> [!WARNING]
+> **直接运行 `python -m src.main` 且未设置 `CONFIG_PATH` 时，默认配置连接主网，可能发送真实订单。** 只查看界面时运行上面的 Streamlit 命令即可。暂停代理或关闭程序不会自动撤单或平仓。
 
-### 4. 运行系统
-
-默认使用 `config/default.yaml`(主网、传统 line 输出模式):
+先用 `cp -n .env.example .env` 创建本地配置。在 `.env` 填写 `ANTHROPIC_API_KEY`、`HL_WALLET_ANTHROPIC_TESTNET` 和 `HL_ADDR_ANTHROPIC_TESTNET`。确认只使用测试网账户后，分别在两个已激活虚拟环境的终端运行以下命令。
 
 ```bash
-poetry run python -m src.main
+# 终端一，启动 Claude 单代理测试网引擎。模型 API 可能计费。
+CONFIG_PATH=config/claude_testnet.yaml python -m src.main
+
+# 终端二，查看该次测试的独立日志
+ARENA_LOG_DIR=./logs/claude-testnet python -m streamlit run src/dashboard/app.py
 ```
 
-或:
-```bash
-python -m src.main
-```
+其他配置见 [配置目录](config)。`testnet.yaml` 仅启用 DeepSeek，`monk_crypto.yaml` 和 `monk_equities.yaml` 为四代理测试网配置。`default.yaml` 与 `monk_crypto_mainnet.yaml` 使用主网。
 
-若使用本地虚拟环境:
-
-```bash
-CONFIG_PATH=config/default.yaml .venv/bin/python -m src.main
-```
-
-#### Monk 模式 (测试网, JSON 输出)
-
-本仓库内置了两套 Monk 模式配置,使用更保守的风控与 JSON 输出协议:
-
-- **加密资产 Monk 模式 (Hyperliquid Testnet)**  
-  ```bash
-  CONFIG_PATH=config/monk_crypto.yaml .venv/bin/python -m src.main
-  ```
-
-- **合成美股 Monk 模式 (Hyperliquid Testnet)**  
-  ```bash
-  CONFIG_PATH=config/monk_equities.yaml .venv/bin/python -m src.main
-  ```
-
-这两份配置均:
-
-- 使用 `output_mode: monk_json` 启用 Monk JSON 解析路径
-- 将 DeepSeek 代理配置为 `deepseek_v3_2` + `model: deepseek-chat`
-- 使用单独的 Testnet 钱包私钥和地址(见 `config/testnet.yaml` 示例)
-
-## 📁 项目结构
-
-```
-Alpha_Arena_Trading_System/
-├── config/
-│   └── default.yaml          # 系统配置
-├── src/
-│   ├── main.py              # 主入口
-│   ├── models.py            # 数据模型
-│   ├── market_data.py       # 行情数据
-│   ├── account_state.py     # 账户状态
-│   ├── prompt_composer.py   # 提示词组合
-│   ├── output_parser.py     # 输出解析
-│   ├── risk_controller.py   # 风控校验
-│   ├── executor_hl.py       # Hyperliquid 执行器
-│   ├── scheduler.py         # 调度器
-│   ├── logging_utils.py     # 日志工具
-│   └── model_manager/       # LLM 客户端
-│       ├── base.py
-│       ├── openai_client.py
-│       ├── anthropic_client.py
-│       ├── deepseek_client.py
-│       └── gemini_client.py
-├── tests/                   # 单元测试
-├── logs/                    # 本地运行时生成，已忽略
-└── README.md
-```
-
-## 🔧 配置说明
-
-### 风控参数
-
-```yaml
-risk:
-  max_margin_utilization: 0.5      # 单笔最大保证金占比
-  max_positions_per_agent: 6       # 最大持仓数
-  no_pyramiding: true              # 禁止加仓(默认模式)
-  cash_buffer_ratio: 0.3           # 现金缓冲比例
-  kill_switch_drawdown: 0.8        # 熔断回撤阈值
-```
-
-在 Monk 模式配置(`config/monk_crypto.yaml`, `config/monk_equities.yaml`) 中,额外启用了:
-
-```yaml
-risk:
-  min_confidence: 0.7          # 置信度低于 0.7 的交易直接拒绝
-  min_rr: 1.5                  # 要求 Reward/Risk ≥ 1.5
-  enforce_risk_fraction: true  # 要求 risk_usd ≈ margin * r, r ∈ [0.2, 0.9]
-  no_pyramiding: false         # 允许加仓,但仅对盈利仓位(由调度器约束)
-```
-
-对应逻辑已经压进 `RiskController` 和 `Scheduler._handle_monk_output`:
-
-- 杠杆范围来自 `leverage.min/max` (Monk 默认 2–10 倍)。
-- `min_confidence`、`min_rr` 会在风控层硬性校验。
-- 当 `enforce_risk_fraction=true` 时,`risk_usd / margin` 必须落在 `[0.2, 0.9]` 区间。
-
-### 杠杆范围
-
-```yaml
-leverage:
-  min: 10
-  max: 20
-```
-
-### 交易标的
-
-```yaml
-symbols: [BTC, ETH, SOL, XRP, DOGE, BNB]
-```
-
-### 心跳间隔
-
-```yaml
-scheduler:
-  tick_interval_sec: 120  # 每 120 秒执行一次决策
-```
-
-## 📊 日志文件
-
-系统会在 `logs/` 目录下生成以下日志:
-
-- `prompt.log`: 发送给 LLM 的提示词
-- `model_output.log`: LLM 的原始输出和解析结果
-- `trades.log`: 交易执行记录
-- `positions.log`: 持仓变化
-- `errors.log`: 错误日志
-- `main.log`: 系统主日志
-- `metrics.json`: 性能指标
-
-## 🧪 运行测试
+## 开发与验证
 
 ```bash
-poetry run pytest
+python -m pytest -q
+python -m ruff check src tests
 ```
 
-或:
-```bash
-pytest tests/
-```
+[使用指南](USAGE_GUIDE.md) · [设计说明](Alpha_Arena_Trading_System_Design.md) · [模型适配器](src/model_manager) · [仪表盘源码](src/dashboard) · [离线测试](tests)
 
-## 📝 LLM 输出格式
-
-在默认(line 模式)下,代理必须输出以下格式的单行指令:
-
-```
-SIDE | COIN | LEVERAGE | NOTIONAL | EXIT PLAN | UNREALIZED P&L
-```
-
-示例:
-```
-LONG | BTC | 15x | $2000 | TP 36000; SL 32000 | +$120
-```
-
-字段说明:
-- **SIDE**: LONG 或 SHORT
-- **COIN**: BTC/ETH/SOL/XRP/DOGE/BNB
-- **LEVERAGE**: 10-20 的整数
-- **NOTIONAL**: 美元金额 (如 $2000)
-- **EXIT PLAN**: 必须包含 TP 和 SL 价格
-- **UNREALIZED P&L**: 当前未实现盈亏 (可选)
-
-### Monk 模式 JSON 输出
-
-在 Monk 模式 (`output_mode: monk_json`) 下,LLM 不再输出单行文本,而是返回一个**仅包含 JSON 对象**的响应:
-
-```json
-{
-  "BTC": {
-    "coin": "BTC",
-    "signal": "hold",
-    "is_add": false,
-    "quantity": 0.5,
-    "leverage": 5,
-    "profit_target": 75000.0,
-    "stop_loss": 68000.0,
-    "invalidation_condition": "If BTC loses the higher low at 68k on closing basis",
-    "risk_usd": 500.0,
-    "confidence": 0.82,
-    "justification": "1–3 sentences explaining why this action is better than staying flat."
-  }
-}
-```
-
-关键约束(由 `MonkJSONParser` + `Scheduler._handle_monk_output` + `RiskController` 强制执行):
-
-- 顶层必须是 `symbol -> action` 的 JSON 对象; 不允许返回空 `{}`。
-- `signal` 取值: `"hold" | "close" | "buy_to_enter" | "sell_to_enter"`。
-- 对于**已有持仓的标的**,每个 tick 至少输出 `"hold"` 或 `"close"`。
-- `buy_to_enter` / `sell_to_enter`(新开或加仓)必须提供:
-  - `quantity > 0`, `leverage`, `profit_target`, `stop_loss`, `risk_usd`, `confidence`。
-- 在 Monk 配置中 `no_pyramiding: false`, 但调度器仅允许对**当前盈利的仓位**加仓(`unrealized_pnl > 0`)。
-- 符号大小写必须与 Hyperliquid 一致,例如合成美股使用 `xyz:TSLA` 这类 symbol。
-
-## ⚠️ 风险提示
-
-1. **测试优先**: 始终先在测试网充分测试
-2. **小额开始**: 主网使用时从小额资金开始
-3. **监控运行**: 密切监控系统运行状态
-4. **熔断机制**: 配置合理的熔断阈值
-5. **密钥安全**: 妥善保管所有私钥和 API 密钥
-
-## 🔐 安全建议
-
-- 使用环境变量管理所有密钥
-- 不要在日志中输出完整私钥
-- 定期审查交易记录
-- 设置合理的风控参数
-- 主网启用前进行二人复核
-
-## 📈 性能指标
-
-系统自动跟踪以下指标:
-
-- 净值曲线
-- 总收益率
-- 最大回撤
-- 胜率
-- 平均持仓时间
-- 累计手续费
-- 交易次数
-
-## 🛠️ 故障排查
-
-### 无法连接 Hyperliquid
-
-检查网络连接和 API URL 配置:
-```yaml
-hl:
-  rpc_url: "https://api.hyperliquid-testnet.xyz/info"
-  wss_url: "wss://api.hyperliquid-testnet.xyz/ws"
-```
-
-### LLM 超时
-
-增加超时时间或检查 API 密钥:
-```python
-response = await model_manager.query(agent_name, prompt, timeout=30.0)
-```
-
-### 解析失败
-
-检查 `model_output.log` 查看原始输出,确保 LLM 遵循输出格式。
-
-## 📚 文档
-
-- [使用指南](USAGE_GUIDE.md)
-- [系统设计](Alpha_Arena_Trading_System_Design.md)
-- [Monk 模式加密资产提示词](Monk_Mode_System_Prompt_Crypto_Hyperliquid_FULL.md)
-- [Monk 模式合成美股提示词](Monk_Mode_System_Prompt_Equities_Hyperliquid_FULL.md)
-
-## 📚 扩展方向
-
-- 事件触发型额外 Tick (大幅波动时)
-- 引入技术指标 (MA/ATR) 作为观察输入
-- 多账户对手盘实验
-- On-chain 交易哈希公开展示
-- Web Dashboard 可视化
-
-## 📄 许可证
-
-MIT License
-
-## 🤝 贡献
-
-欢迎提交 Issue 和 Pull Request!
-
-## ⚡ 免责声明
-
-本系统仅供学习和研究使用。加密货币交易存在高风险,可能导致资金损失。使用本系统进行实盘交易的一切后果由使用者自行承担。
+本项目用于研究和工程验证，不构成投资建议。杠杆交易可能造成损失。MIT License.
